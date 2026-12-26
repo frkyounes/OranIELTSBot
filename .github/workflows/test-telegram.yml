@@ -1,0 +1,45 @@
+name: Test Telegram connection
+
+on:
+  workflow_dispatch:
+
+jobs:
+  send-test-message:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send a test message to OranIELTSBot owner
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+          if not token:
+              raise SystemExit("Missing TELEGRAM_BOT_TOKEN repository secret.")
+          if not chat_id:
+              raise SystemExit("Missing TELEGRAM_CHAT_ID repository secret.")
+
+          url = f"https://api.telegram.org/bot{token}/sendMessage"
+          payload = json.dumps({
+              "chat_id": chat_id,
+              "text": "✅ الاتصال يعمل! GitHub Actions يستطيع إرسال الرسائل إلى OranIELTSBot.\n\nالخطوة التالية: اختبار قراءة مواعيد British Council."
+          }).encode("utf-8")
+
+          request = urllib.request.Request(
+              url,
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              result = json.loads(response.read().decode("utf-8"))
+          if not result.get("ok"):
+              raise SystemExit("Telegram API rejected the message.")
+          print("Telegram test message sent successfully.")
+          PY
