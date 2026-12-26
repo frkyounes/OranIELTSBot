@@ -1,0 +1,67 @@
+name: Oran IELTS availability monitor
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: oran-ielts-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-v1
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Check British Council Oran dates
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BOOKING_URL: https://ieltsregistration.britishcouncil.org/ors/find-test
+          IELTS_CITY: Oran
+          IELTS_CENTRE: Imtiyaz el Djazair
+          IELTS_TEST_TYPE: Academic
+          IELTS_TEST_MODE: Computer
+        run: python monitor.py
+
+      - name: Save appointment baseline
+        if: success()
+        run: |
+          git config user.name "oran-ielts-monitor"
+          git config user.email "actions-bot@users.noreply.github.com"
+          git add state.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update IELTS appointment baseline"
+            git push
+          fi
+
+      - name: Upload diagnostic files on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oran-ielts-debug
+          path: debug/
+          if-no-files-found: ignore
+          retention-days: 3
